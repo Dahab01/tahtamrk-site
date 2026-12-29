@@ -1,9 +1,2 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://tahtamrksa.com/</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-</urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://tahtamrksa.com/</loc><lastmod>2026-12-29</lastmod><priority>1.0</priority></url><url><loc>https://tahtamrksa.com/services/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/sectors/general-services/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/sectors/real-estate/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/sectors/e-services/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/sectors/contracting/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/sectors/trading/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/sectors/logistics/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/about/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/faq/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url><url><loc>https://tahtamrksa.com/contact/</loc><lastmod>2026-12-29</lastmod><priority>0.8</priority></url></urlset>
