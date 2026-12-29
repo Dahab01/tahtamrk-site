@@ -5,7 +5,10 @@ const ROOT = document.documentElement;
 const CALM = ROOT.classList.contains("calm");
 const FINE = matchMedia("(pointer:fine)").matches;
 const waLink = (num, msg) => "https://wa.me/" + num + "?text=" + encodeURIComponent(msg);
-const waMsg = s => `السلام عليكم، أبغى خدمة في قطاع ${s.name}.`;
+const fmt = (str, o) => str.replace(/\{(\w+)\}/g, (m, k) => o[k] ?? m);
+const waMsg = s => fmt(T.wa_sector, {s: s.name});
+const FONT = getComputedStyle(ROOT).getPropertyValue("--display").trim() || "Almarai, sans-serif";
+const RTL = DIR === "rtl";
 const lerp = (a,b,t) => a + (b-a)*t;
 const clamp = (v,a=0,b=1) => Math.min(b, Math.max(a, v));
 const D = new Date();
@@ -46,8 +49,8 @@ if (cv){
   }
   function textFrame(txt, color, scale = .78){
     return sample((g,w,h) => {
-      let fs = h*scale; g.direction = "rtl"; g.textAlign = "center"; g.textBaseline = "middle";
-      const f = () => g.font = `800 ${fs}px Almarai, Cairo, Tahoma, sans-serif`; f();
+      let fs = h*scale; g.direction = DIR; g.textAlign = "center"; g.textBaseline = "middle";
+      const f = () => g.font = `800 ${fs}px ${FONT}`; f();
       while (g.measureText(txt).width > w*.9) { fs *= .94; f(); }
       g.fillStyle = color; g.fillText(txt, w/2, h*.54);
     });
@@ -60,30 +63,30 @@ if (cv){
   function makeFrames(){
     frames = [];
     const lg = logoFrame();
-    if (lg) frames.push({bits: lg, msg: "أهلاً بك في تحت أمرك ، مكتب خدمات عامة وتعقيب في حي العارض بالرياض", code:"✓", cap:"تحت أمرك"});
-    frames.push({bits: textFrame("تحت أمرك", "#ff2e3a"), msg: "قل لنا وش تحتاج ، والباقي تحت أمرك", code:"✓", cap:"قل لنا وش تحتاج"});
+    if (lg) frames.push({bits: lg, msg: T.tk_welcome, code:"✓", cap: T.brand});
+    frames.push({bits: textFrame(T.brand, "#ff2e3a"), msg: T.tk_slogan, code:"✓", cap: T.cap_slogan});
     SECTORS.forEach(s => {
       frames.push({number: true, s, msg: "", code: s.code, cap: s.name});
-      frames.push({bits: textFrame(s.word, "#fff0e8"), s, msg: `${s.word} تحت أمرك ، ${s.name}`, code: s.code, cap: `${s.word} تحت أمرك`});
+      frames.push({bits: textFrame(s.word, "#fff0e8"), s, msg: fmt(T.tk_word, {w: s.word, s: s.name}), code: s.code, cap: fmt(T.cap_word, {w: s.word})});
     });
   }
   function frameBits(f){
     if (!f.number) return f.bits;
     serial++;
-    f.msg = `الرقم ${f.s.code}-${serial} تفضّل إلى نافذة ${f.s.name}`;
+    f.msg = fmt(T.tk_number, {n: `${f.s.code}-${serial}`, s: f.s.name});
     f.bits = textFrame(`${f.s.code}-${serial}`, "#ff2e3a", .86);
     return f.bits;
   }
   function setTicker(msg){
     if (msg === tMsg) return; tMsg = msg;
     const o = document.createElement("canvas"), g = o.getContext("2d", {willReadFrequently:true});
-    const fs = tRows*.9; g.font = `700 ${fs}px Almarai, Cairo, Tahoma, sans-serif`; g.direction = "rtl";
+    const fs = tRows*.9; g.font = `700 ${fs}px ${FONT}`; g.direction = DIR;
     const w = Math.ceil(g.measureText(msg).width) + 4; o.width = w; o.height = tRows;
-    g.font = `700 ${fs}px Almarai, Cairo, Tahoma, sans-serif`; g.direction = "rtl"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillStyle = "#fff";
-    g.fillText(msg, w-2, tRows*.56);
+    g.font = `700 ${fs}px ${FONT}`; g.direction = DIR; g.textAlign = RTL ? "right" : "left"; g.textBaseline = "middle"; g.fillStyle = "#fff";
+    g.fillText(msg, RTL ? w-2 : 2, tRows*.56);
     const d = g.getImageData(0,0,w,tRows).data; tBits = new Uint8Array(w*tRows);
     for (let i = 0; i < w*tRows; i++) tBits[i] = d[i*4+3] > 110 ? 1 : 0;
-    tLen = w; tOff = Math.max(-tLen, -Math.round(tCols*.15) - tLen + tCols);   // enters from the left, moves right: Arabic reads in from its first word
+    tLen = w; tOff = RTL ? Math.round(tCols*.85) - tLen : -Math.round(tCols*.15);   // enters from the left, moves right: Arabic reads in from its first word
   }
   function show(k){
     fi = (k + frames.length) % frames.length;
@@ -143,12 +146,12 @@ if (cv){
     }
     ctx.globalAlpha = 1;
     // ticker: one dot column per ~28ms
-    if (tBits && t - last > 15){ last = t; tOff += W < 600 ? 1 : 2; if (tOff > tCols){ if (tNext !== tMsg) setTicker(tNext); tOff = -tLen; } }
+    if (tBits && t - last > 15){ last = t; tOff += W < 600 ? 1 : 2; if ((RTL && tOff > tCols) || (!RTL && tOff > tLen)){ if (tNext !== tMsg) setTicker(tNext); tOff = RTL ? -tLen : -tCols; } }
     if (tBits){
       tctx.clearRect(0,0,tW,tH); const tr = sprT.width/2;
       for (let c = 0; c < tCols; c++){
         // text column shown at screen column c: text right edge enters at the left of the display and travels right
-        const k = c - tOff;      // text pixel shown at this column; tOff grows so the text slides right
+        const k = RTL ? c - tOff : c + tOff;      // RTL text slides right, LTR text slides left
         if (k < 0 || k >= tLen) continue;
         for (let y = 0; y < tRows; y++) if (tBits[y*tLen + k]) tctx.drawImage(sprT, c*tP + tP/2 - tr, y*tP + tP/2 - tr);
       }
@@ -169,7 +172,7 @@ if (cv){
 
 /* ================= TAPES ================= */
 const fillTape = (el, items) => { if (!el) return; const html = items.map(x => `<span>${x}</span>`).join(""); el.innerHTML = html + html; };
-fillTape($("#tape-a"), SECTORS.map(s => `${s.word} تحت أمرك`).concat(SECTORS.map(s => s.name)));
+fillTape($("#tape-a"), SECTORS.map(s => fmt(T.cap_word, {w: s.word})).concat(SECTORS.map(s => s.name)));
 fillTape($("#tape-b"), SECTORS.flatMap(s => s.services.slice(0,3)));
 
 /* ================= TICKET (home) ================= */
@@ -293,7 +296,7 @@ const form = $("#req");
 if (form){
   const fs = $("#f-sector"), fv = $("#f-svc");
   fs.innerHTML = SECTORS.map((s,i) => `<option value="${i}">${s.name}</option>`).join("");
-  const fillServices = () => { const s = SECTORS[fs.value]; fv.innerHTML = s.services.map(x => `<option>${x}</option>`).join("") + `<option>خدمة أخرى</option>`; };
+  const fillServices = () => { const s = SECTORS[fs.value]; fv.innerHTML = s.services.map(x => `<option>${x}</option>`).join("") + `<option>${T.other_svc}</option>`; };
   const pre = new URLSearchParams(location.search).get("sector");
   const pi = SECTORS.findIndex(s => s.code === pre);
   if (pi >= 0) fs.value = pi;
@@ -302,14 +305,88 @@ if (form){
     e.preventDefault();
     const name = $("#f-name").value.trim(), phone = $("#f-phone").value.trim(), err = $("#f-err");
     const fail = (msg, el) => { err.textContent = msg; el.focus(); form.classList.remove("shakex"); void form.offsetWidth; form.classList.add("shakex"); };
-    if (!name) return fail("اكتب اسمك عشان نعرف نخاطبك.", $("#f-name"));
-    if (!/^[0-9+\s]{9,15}$/.test(phone)) return fail("اكتب رقم جوال صحيح، مثل 05xxxxxxxx.", $("#f-phone"));
+    if (!name) return fail(T.err_name, $("#f-name"));
+    if (!/^[0-9+\s]{9,15}$/.test(phone)) return fail(T.err_phone, $("#f-phone"));
     err.textContent = "";
     const s = SECTORS[fs.value], note = $("#f-note").value.trim();
-    const msg = `السلام عليكم، طلب خدمة جديد\nالاسم: ${name}\nالجوال: ${phone}\nالقطاع: ${s.name}\nالخدمة: ${fv.value}` + (note ? `\nالتفاصيل: ${note}` : "");
-    const a = $("#f-link"); a.href = waLink(s.wa, msg); a.hidden = false; a.className = "btn btn-line"; a.textContent = "اضغط هنا لفتح واتساب"; a.click();
+    const msg = fmt(T.form_msg, {name, phone, sector: s.name + (LANG === "ar" ? "" : ` (${s.name_ar})`), svc: fv.value}) + (note ? `\n${T.form_details}: ${note}` : "") + (T.cart_msg_lang ? `\n${T.cart_msg_lang}` : "");
+    const a = $("#f-link"); a.href = waLink(s.wa, msg); a.hidden = false; a.className = "btn btn-line"; a.textContent = T.open_wa; a.click();
   });
 }
+
+
+/* ================= LANGUAGE SWITCHER ================= */
+$$(".lsw").forEach(w => {
+  const t = w.querySelector(".lsw-t");
+  t.addEventListener("click", e => { e.stopPropagation(); w.classList.toggle("open"); t.setAttribute("aria-expanded", w.classList.contains("open")); });
+  document.addEventListener("click", e => { if (!w.contains(e.target)){ w.classList.remove("open"); t.setAttribute("aria-expanded", "false"); } });
+  addEventListener("keydown", e => { if (e.key === "Escape"){ w.classList.remove("open"); t.setAttribute("aria-expanded", "false"); } });
+});
+
+/* ================= CART ================= */
+const CART_KEY = "ta-cart";
+let cart = [];
+try { cart = JSON.parse(localStorage.getItem(CART_KEY) || "[]").filter(n => Number.isInteger(n)); } catch(e){}
+let ITEMS = null;
+const loadItems = () => ITEMS ? Promise.resolve(ITEMS) : fetch(`/i/${LANG}.json`).then(r => r.json()).then(j => (ITEMS = j)).catch(() => (ITEMS = {}));
+const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch(e){} };
+const priceStr = p => p === null ? T.ask_price : p === 0 ? T.free : Array.isArray(p) ? fmt(T.range, {a: p[0], b: p[1]}) : `${Number(p).toLocaleString("en-US")} ${T.sar}`;
+const cartEl = $("#cart"), cartList = $("#cart-list"), toastEl = $("#toast");
+let toastT;
+function toast(msg){ toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("show"), 1600); }
+function syncCart(bump){
+  $$(".cart-n").forEach(n => { n.textContent = cart.length; n.hidden = !cart.length; if (bump && !CALM){ n.classList.remove("bump"); void n.offsetWidth; n.classList.add("bump"); } });
+  $("#cart-fab").hidden = !cart.length;
+  $$("[data-add]").forEach(b => { const on = cart.includes(+b.dataset.add); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+}
+function totals(){
+  let lo = 0, hi = 0, ask = 0;
+  cart.forEach(id => { const it = ITEMS[id]; if (!it) return; const p = it[1]; if (p === null) ask++; else if (Array.isArray(p)){ lo += p[0]; hi += p[1]; } else { lo += p; hi += p; } });
+  const n = v => v.toLocaleString("en-US");
+  return {txt: lo === hi ? `${n(lo)} ${T.sar}` : `${n(lo)}–${n(hi)} ${T.sar}`, ask, any: lo + hi > 0};
+}
+function renderCart(){
+  return loadItems().then(() => {
+    cart = cart.filter(id => ITEMS[id]);
+    const x = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    cartList.innerHTML = cart.map(id => { const it = ITEMS[id]; return `<li><span class="ct">${it[0]}</span><b class="cp${it[1] === null ? " ask" : ""}">${priceStr(it[1])}</b><button type="button" data-rm="${id}" aria-label="${T.cart_remove}">${x}</button></li>`; }).join("");
+    $("#cart-empty").hidden = cart.length > 0;
+    const t = totals();
+    $("#cart-sum").hidden = !cart.length;
+    $("#cart-total").textContent = t.any ? t.txt : "—";
+    $("#cart-ask").hidden = !t.ask;
+    const send = $("#cart-send");
+    send.setAttribute("aria-disabled", cart.length ? "false" : "true");
+    if (cart.length){
+      const allRe = cart.every(id => ITEMS[id][2] === 1);
+      const lines = cart.map(id => { const it = ITEMS[id]; return `• ${it[0]}${LANG === "ar" ? "" : ` (${it[3]})`}: ${priceStr(it[1])}`; });
+      const msg = [T.cart_msg_head, ...lines, "", fmt(T.cart_msg_total, {t: t.any ? t.txt : "—"}), T.cart_msg_lang].filter((l, i, a) => l !== "" || i < a.length - 1).join("\n").trim();
+      send.href = waLink(allRe ? RE.wa : GEN.wa, msg);
+    } else send.href = "#";
+    syncCart(false); saveCart();
+  });
+}
+function openCart(){ cartEl.hidden = false; ROOT.style.overflow = "hidden"; renderCart().then(() => cartEl.querySelector(".cart-x").focus()); }
+function closeCart(){ cartEl.hidden = true; ROOT.style.overflow = ""; }
+document.addEventListener("click", e => {
+  const add = e.target.closest("[data-add]");
+  if (add){
+    const id = +add.dataset.add, k = cart.indexOf(id);
+    if (k >= 0) cart.splice(k, 1); else { cart.push(id); toast(T.cart_added); }
+    saveCart(); syncCart(k < 0);
+    if (!cartEl.hidden) renderCart();
+    return;
+  }
+  const rm = e.target.closest("[data-rm]");
+  if (rm){ cart = cart.filter(id => id !== +rm.dataset.rm); renderCart(); return; }
+  if (e.target.closest("[data-cart-close]")) closeCart();
+});
+$("#cart-btn").addEventListener("click", openCart);
+$("#cart-fab").addEventListener("click", openCart);
+$("#cart-clear").addEventListener("click", () => { cart = []; renderCart(); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !cartEl.hidden) closeCart(); });
+addEventListener("storage", e => { if (e.key === CART_KEY){ try { cart = JSON.parse(e.newValue || "[]"); } catch(_){} syncCart(false); } });
+syncCart(false);
 
 /* ================= REVEAL ================= */
 const io = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
@@ -331,7 +408,7 @@ function startPage(){
 }
 (async () => {
   const firstVisit = !ROOT.classList.contains("seen");
-  const waitFor = Promise.race([Promise.all([document.fonts ? document.fonts.load('800 100px Almarai') : null, null]), new Promise(r => setTimeout(r, firstVisit ? 1800 : 700))]);
+  const waitFor = Promise.race([Promise.all([document.fonts ? document.fonts.load(`700 100px ${FONT}`, SECTORS.map(s => s.word).join(" ") + T.brand) : null, null]), new Promise(r => setTimeout(r, firstVisit ? 1800 : 700))]);
   if (!CALM && firstVisit && $("#pct")){
     const pct = $("#pct"); let v = 0;
     const pi = setInterval(() => { v = Math.min(100, v + 4 + Math.random()*9); pct.textContent = String(Math.floor(v)).padStart(3,"0"); if (v >= 100) clearInterval(pi); }, 60);
@@ -367,7 +444,7 @@ const bar = $("#top-bar"), prog = $("#progress"), mbar = $("#mbar");
 const heroEl = $(".hero, .phero"), g1 = $("#g1"), g2 = $("#g2");
 const journey = $("#how.journey"), jPaper = $("#j-paper"), jSteps = $$(".j-steps li"), jStamps = $$(".stp"), jFill = $("#j-fill"), jStatus = $("#j-status");
 let jStage = 0;
-const J_STATUS = ["استلمنا طلبك","استلمنا طلبك","مدقَّق","قيد التنفيذ","تم"];
+const J_STATUS = [T.j1b, T.j1b, T.j2b, T.j3b, T.j4b];
 const stackCards = $$("#stack .card"), counterSec = $("#counter"), bigl = $(".phero .bigcode");
 let lastY = scrollY;
 function frame(t){
