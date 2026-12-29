@@ -10,104 +10,161 @@ const lerp = (a,b,t) => a + (b-a)*t;
 const clamp = (v,a=0,b=1) => Math.min(b, Math.max(a, v));
 const D = new Date();
 
-/* ================= PARTICLE STAGE (home) ================= */
+/* ================= LED QUEUE BOARD (home hero) =================
+   A dot-matrix display like the number screens in a service office. Every dot is drawn; lit ones glow.
+   Frames change with a right-to-left scan, the ticker underneath scrolls the "now serving" line. */
 const cv = $("#pc");
-let W = 0, H = 0, DPR = 1, parts = [], shapes = [], shapeIdx = 0, stageVisible = !!cv, ctx = null, morphTimer;
-const mouse = {x:-9999, y:-9999, down:false};
-const LOGO = new Image();
-const DEFS = [{img:true}, {word:"تحت أمرك"}, ...SECTORS.map(s => ({word:s.word, s}))];
-function shuffle(pts){ for (let i = pts.length - 1; i > 0; i--){ const j = Math.random()*(i+1)|0; [pts[i],pts[j]] = [pts[j],pts[i]]; } return pts; }
-function offscreen(){ const off = document.createElement("canvas"); off.width = W; off.height = H; return off.getContext("2d", {willReadFrequently:true}); }
-function sampleWord(word){
-  const o = offscreen();
-  let fs = Math.min(W * (word === "تحت أمرك" ? .2 : .24), H * .7);
-  const setF = () => o.font = `800 ${fs}px Almarai, Cairo, Tahoma, sans-serif`;
-  setF(); o.direction = "rtl";
-  while (o.measureText(word).width > W * .86){ fs *= .93; setF(); }
-  o.textAlign = "center"; o.textBaseline = "middle"; o.fillStyle = "#fff";
-  o.fillText(word, W/2, H*.47);
-  const data = o.getImageData(0,0,W,H).data, gap = W < 700 ? 4 : 5, pts = [];
-  for (let y = 0; y < H; y += gap) for (let x = 0; x < W; x += gap)
-    if (data[(y*W + x)*4 + 3] > 140) pts.push([x + (Math.random()-.5), y + (Math.random()-.5), null]);
-  return shuffle(pts);
-}
-function sampleLogo(){
-  if (!LOGO.complete || !LOGO.naturalWidth) return null;
-  try{
-    const o = offscreen();
-    let h = H * .86, w = h * LOGO.naturalWidth / LOGO.naturalHeight;
-    if (w > W * .8){ w = W * .8; h = w * LOGO.naturalHeight / LOGO.naturalWidth; }
-    o.drawImage(LOGO, (W - w)/2, H*.47 - h/2, w, h);
-    const data = o.getImageData(0,0,W,H).data, gap = W < 700 ? 4 : 5, pts = [];
-    for (let y = 0; y < H; y += gap) for (let x = 0; x < W; x += gap){
-      const k = (y*W + x)*4;
-      if (data[k+3] > 150){ const r = data[k], g = data[k+1]; pts.push([x + (Math.random()-.5), y + (Math.random()-.5), r > 140 && g < 110]); }
-    }
-    return shuffle(pts);
-  } catch(e){ return null; }
-}
-function buildStage(){
-  if (!cv) return;
-  DPR = Math.min(devicePixelRatio || 1, 2);
-  W = cv.clientWidth; H = cv.clientHeight;
-  if (!W || !H) return;
-  cv.width = W*DPR; cv.height = H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
-  shapes = DEFS.map(d => d.img ? sampleLogo() : sampleWord(d.word));
-  const n = Math.max(...shapes.filter(Boolean).map(s => s.length));
-  while (parts.length < n) parts.push({x:Math.random()*W, y:Math.random()*H, vx:0, vy:0, hx:0, hy:0,
-    s: 1.3 + Math.random()*1.5, rnd: Math.random() < .22, red:false, tw: Math.random()*6.28});
-  parts.length = n;
-  if (!shapes[shapeIdx]) shapeIdx = 1;
-  setShape(shapeIdx, true);
-}
-function setShape(k, instant){
-  while (!shapes[k]) k = (k + 1) % DEFS.length;
-  shapeIdx = k; const pts = shapes[k];
-  parts.forEach((p,i) => {
-    const t = pts[i % pts.length];
-    p.hx = t[0]; p.hy = t[1]; p.red = t[2] === null ? p.rnd : t[2];
-    if (!instant){ p.vx += (Math.random()-.5)*18; p.vy += (Math.random()-.5)*18; }
-  });
-  const cap = $("#cap"), def = DEFS[k];
-  if (!cap) return;
-  cap.classList.add("swap");
-  setTimeout(() => {
-    if (def.img){ $("#cap-code").textContent = "✓"; $("#cap-txt").textContent = FINE ? "مرّر الماوس على الشعار، أو اضغط عليه" : "المس الشعار وحرّك إصبعك عليه"; }
-    else if (!def.s){ $("#cap-code").textContent = "✓"; $("#cap-txt").textContent = "قل لنا وش تحتاج، والباقي علينا"; }
-    else { $("#cap-code").textContent = def.s.code; $("#cap-txt").textContent = `${def.s.word} تحت أمرك: ${def.s.name}`; }
-    cap.classList.remove("swap");
-  }, 300);
-}
-function drawStage(t){
-  if (!cv || !stageVisible || !W) return;
-  ctx.clearRect(0,0,W,H);
-  const R = W < 700 ? 70 : 120;
-  for (const p of parts){
-    let ax = (p.hx - p.x) * .055, ay = (p.hy - p.y) * .055;
-    const dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx*dx + dy*dy;
-    if (d2 < R*R){ const d = Math.sqrt(d2) || 1, f = (R - d) / R * (mouse.down ? 14 : 5.5); ax += dx/d*f; ay += dy/d*f; }
-    p.vx = (p.vx + ax) * .82; p.vy = (p.vy + ay) * .82;
-    p.x += p.vx; p.y += p.vy;
-    const sp = Math.min(1, Math.hypot(p.vx,p.vy) / 6);
-    ctx.fillStyle = p.red ? `rgba(230,40,50,${.88 + sp*.12})` : `rgba(235,235,238,${.72 + .28*Math.sin(t*.002 + p.tw)})`;
-    const s = p.s + sp*1.2;
-    ctx.fillRect(p.x - s/2, p.y - s/2, s, s);
-  }
-}
-function startMorph(){
-  if (CALM || !cv) return;
-  clearInterval(morphTimer);
-  morphTimer = setInterval(() => setShape((shapeIdx + 1) % DEFS.length), shapeIdx === 0 ? 4200 : 3200);
-}
+let stageVisible = !!cv, buildStage = () => {}, drawStage = () => {}, startMorph = () => {};
 if (cv){
-  ctx = cv.getContext("2d");
-  LOGO.src = cv.dataset.logo || "/logo-metal.png";
+  const ctx = cv.getContext("2d");
+  const tk = $("#tk"), tctx = tk.getContext("2d");
+  const LOGO = new Image(); LOGO.src = cv.dataset.logo || "/logo-metal.png";
+  const LIT = [255,46,58], WARM = [255,238,228];
+  let W, H, DPR, P, cols, rows, ox, oy, cur, tgt, col, sw, frames = [], fi = 0, timer, hov = -1;
+  let tNext = "", tW, tH, tP, tRows, tCols, tBits = null, tLen = 0, tOff = 0, tMsg = "";
+  const mouse = {x:-1e4, y:-1e4};
+  const num = () => { const n = 100 + ((D.getHours()*37 + D.getMinutes()) % 800); return n; };
+  let serial = num();
+  const sprite = (rgb, r, glow) => {
+    const c = document.createElement("canvas"), s = Math.ceil(r*2 + glow*2); c.width = c.height = s;
+    const g = c.getContext("2d"), m = s/2;
+    if (glow){ const gr = g.createRadialGradient(m,m,0,m,m,m); gr.addColorStop(0,`rgba(${rgb},.55)`); gr.addColorStop(1,`rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(0,0,s,s); }
+    g.fillStyle = `rgb(${rgb})`; g.beginPath(); g.arc(m,m,r,0,7); g.fill();
+    return c;
+  };
+  let sprR, sprW, sprT;
+  function sample(draw){
+    const o = document.createElement("canvas"); o.width = cols; o.height = rows;
+    const g = o.getContext("2d", {willReadFrequently:true});
+    draw(g, cols, rows);
+    const d = g.getImageData(0,0,cols,rows).data, out = new Uint8Array(cols*rows);
+    for (let i = 0; i < cols*rows; i++){
+      const a = d[i*4+3]; if (a < 120) continue;
+      out[i] = (d[i*4] > 150 && d[i*4+1] < 120) ? 1 : (d[i*4] > 170 ? 2 : 1);   // 1 red, 2 warm white
+    }
+    return out;
+  }
+  function textFrame(txt, color, scale = .78){
+    return sample((g,w,h) => {
+      let fs = h*scale; g.direction = "rtl"; g.textAlign = "center"; g.textBaseline = "middle";
+      const f = () => g.font = `800 ${fs}px Almarai, Cairo, Tahoma, sans-serif`; f();
+      while (g.measureText(txt).width > w*.9) { fs *= .94; f(); }
+      g.fillStyle = color; g.fillText(txt, w/2, h*.54);
+    });
+  }
+  function logoFrame(){
+    if (!LOGO.naturalWidth) return null;
+    try{ return sample((g,w,h) => { let lh = h*.92, lw = lh*LOGO.naturalWidth/LOGO.naturalHeight; if (lw > w*.9){ lw = w*.9; lh = lw*LOGO.naturalHeight/LOGO.naturalWidth; } g.drawImage(LOGO,(w-lw)/2,(h-lh)/2,lw,lh); }); }
+    catch(e){ return null; }
+  }
+  function makeFrames(){
+    frames = [];
+    const lg = logoFrame();
+    if (lg) frames.push({bits: lg, msg: "أهلاً بك في تحت أمرك ، مكتب خدمات عامة وتعقيب في حي العارض بالرياض", code:"✓", cap:"تحت أمرك"});
+    frames.push({bits: textFrame("تحت أمرك", "#ff2e3a"), msg: "قل لنا وش تحتاج ، والباقي تحت أمرك", code:"✓", cap:"قل لنا وش تحتاج"});
+    SECTORS.forEach(s => {
+      frames.push({number: true, s, msg: "", code: s.code, cap: s.name});
+      frames.push({bits: textFrame(s.word, "#fff0e8"), s, msg: `${s.word} تحت أمرك ، ${s.name}`, code: s.code, cap: `${s.word} تحت أمرك`});
+    });
+  }
+  function frameBits(f){
+    if (!f.number) return f.bits;
+    serial++;
+    f.msg = `الرقم ${f.s.code}-${serial} تفضّل إلى نافذة ${f.s.name}`;
+    f.bits = textFrame(`${f.s.code}-${serial}`, "#ff2e3a", .86);
+    return f.bits;
+  }
+  function setTicker(msg){
+    if (msg === tMsg) return; tMsg = msg;
+    const o = document.createElement("canvas"), g = o.getContext("2d", {willReadFrequently:true});
+    const fs = tRows*.9; g.font = `700 ${fs}px Almarai, Cairo, Tahoma, sans-serif`; g.direction = "rtl";
+    const w = Math.ceil(g.measureText(msg).width) + 4; o.width = w; o.height = tRows;
+    g.font = `700 ${fs}px Almarai, Cairo, Tahoma, sans-serif`; g.direction = "rtl"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillStyle = "#fff";
+    g.fillText(msg, w-2, tRows*.56);
+    const d = g.getImageData(0,0,w,tRows).data; tBits = new Uint8Array(w*tRows);
+    for (let i = 0; i < w*tRows; i++) tBits[i] = d[i*4+3] > 110 ? 1 : 0;
+    tLen = w; tOff = Math.max(-tLen, -Math.round(tCols*.15) - tLen + tCols);   // enters from the left, moves right: Arabic reads in from its first word
+  }
+  function show(k){
+    fi = (k + frames.length) % frames.length;
+    const f = frames[fi], bits = frameBits(f), t0 = performance.now();
+    for (let c = 0; c < cols; c++) sw[c] = t0 + (cols-1-c)/cols * (CALM ? 0 : 520);
+    tgt.set(bits);
+    if (f.msg) tNext = f.msg;
+    if (!tBits) setTicker(tNext);
+    const cap = $("#cap");
+    cap.classList.add("swap");
+    setTimeout(() => { $("#cap-code").textContent = f.code; $("#cap-txt").textContent = f.cap; cap.classList.remove("swap"); }, 260);
+  }
+  buildStage = () => {
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight; if (!W || !H) return;
+    P = W < 600 ? 6 : W < 1000 ? 8 : 9;
+    cols = Math.floor(W/P); rows = Math.floor(H/P); ox = (W - cols*P)/2 + P/2; oy = (H - rows*P)/2 + P/2;
+    cv.width = W*DPR; cv.height = H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+    cur = new Float32Array(cols*rows); col = new Uint8Array(cols*rows); tgt = new Uint8Array(cols*rows); sw = new Float64Array(cols);
+    const r = P*.36;
+    sprR = sprite(LIT.join(","), r, P*.9); sprW = sprite(WARM.join(","), r, P*.9);
+    // unlit dots go into the canvas background once
+    const bg = document.createElement("canvas"); bg.width = W*DPR; bg.height = H*DPR; const b = bg.getContext("2d"); b.scale(DPR,DPR);
+    b.fillStyle = "#1d0709"; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++){ b.beginPath(); b.arc(ox + x*P, oy + y*P, r, 0, 7); b.fill(); }
+    cv.style.backgroundImage = `url(${bg.toDataURL()})`; cv.style.backgroundSize = "100% 100%";
+    // ticker
+    tW = tk.clientWidth; tH = tk.clientHeight; tP = W < 600 ? 3 : 4;
+    tCols = Math.floor(tW/tP); tRows = Math.floor(tH/tP);
+    tk.width = tW*DPR; tk.height = tH*DPR; tctx.setTransform(DPR,0,0,DPR,0,0);
+    sprT = sprite("255,170,60", tP*.4, tP*.7);
+    const tb = document.createElement("canvas"); tb.width = tW*DPR; tb.height = tH*DPR; const t2 = tb.getContext("2d"); t2.scale(DPR,DPR);
+    t2.fillStyle = "#1c1206"; for (let y = 0; y < tRows; y++) for (let x = 0; x < tCols; x++){ t2.beginPath(); t2.arc(x*tP + tP/2, y*tP + tP/2, tP*.4, 0, 7); t2.fill(); }
+    tk.style.backgroundImage = `url(${tb.toDataURL()})`; tk.style.backgroundSize = "100% 100%";
+    tMsg = ""; tBits = null;
+    makeFrames(); show(fi);
+  };
+  let last = 0;
+  drawStage = t => {
+    if (!stageVisible || !cols) return;
+    ctx.clearRect(0,0,W,H);
+    const R = P*7, mx = mouse.x, my = mouse.y, rr = sprR.width/2;
+    for (let c = 0; c < cols; c++){
+      const on = t >= sw[c];
+      const x = ox + c*P;
+      for (let y = 0; y < rows; y++){
+        const i = y*cols + c;
+        if (on && col[i] !== tgt[i]){ col[i] = tgt[i]; }
+        const want = col[i] ? 1 : 0;
+        let v = cur[i] += (want - cur[i]) * (want ? .45 : .18);
+        const px = oy + y*P, dx = x - mx, dy = px - my, d2 = dx*dx + dy*dy;
+        let torch = 0;
+        if (d2 < R*R) torch = (1 - Math.sqrt(d2)/R) * .55;
+        if (v < .03 && torch < .03) continue;
+        if (v >= torch){ ctx.globalAlpha = Math.min(1, v); ctx.drawImage(col[i] === 2 ? sprW : sprR, x - rr, px - rr); }
+        else { ctx.globalAlpha = torch; ctx.drawImage(sprR, x - rr, px - rr); }
+      }
+    }
+    ctx.globalAlpha = 1;
+    // ticker: one dot column per ~28ms
+    if (tBits && t - last > 15){ last = t; tOff += W < 600 ? 1 : 2; if (tOff > tCols){ if (tNext !== tMsg) setTicker(tNext); tOff = -tLen; } }
+    if (tBits){
+      tctx.clearRect(0,0,tW,tH); const tr = sprT.width/2;
+      for (let c = 0; c < tCols; c++){
+        // text column shown at screen column c: text right edge enters at the left of the display and travels right
+        const k = c - tOff;      // text pixel shown at this column; tOff grows so the text slides right
+        if (k < 0 || k >= tLen) continue;
+        for (let y = 0; y < tRows; y++) if (tBits[y*tLen + k]) tctx.drawImage(sprT, c*tP + tP/2 - tr, y*tP + tP/2 - tr);
+      }
+    }
+  };
+  startMorph = () => {
+    clearInterval(timer);
+    if (CALM) return;
+    timer = setInterval(() => { if (stageVisible && !document.hidden) show(fi + 1); }, 2900);
+  };
   cv.addEventListener("pointermove", e => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
-  cv.addEventListener("pointerleave", () => { mouse.x = mouse.y = -9999; mouse.down = false; });
-  cv.addEventListener("pointerdown", e => { mouse.down = true; const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
-  addEventListener("pointerup", () => { mouse.down = false; });
-  cv.addEventListener("click", () => { setShape((shapeIdx + 1) % DEFS.length); startMorph(); });
-  let rsz; addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(buildStage, 200); });
+  cv.addEventListener("pointerleave", () => { mouse.x = mouse.y = -1e4; });
+  cv.addEventListener("click", () => { show(fi + 1); startMorph(); });
+  $("#board-next")?.addEventListener("click", () => { show(fi + 1); startMorph(); });
+  let rsz, lastW = innerWidth; addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { if (Math.abs(innerWidth - lastW) > 40 || !cols){ lastW = innerWidth; buildStage(); } }, 200); });
+  LOGO.onload = () => { if (cols){ makeFrames(); show(0); } };
 }
 
 /* ================= TAPES ================= */
@@ -163,23 +220,19 @@ if (ticketEl){
   if (!CALM){ ticketEl.classList.add("wait"); $("#stamp").classList.remove("hit"); }
 }
 
-/* ================= CATALOG FILTER (services + sector pages) ================= */
+/* ================= CATALOG FILTER (services page) ================= */
 const grid = $("#svc-grid");
 if (grid){
-  const cards = $$("#svc-grid .pc"), catsEl = $("#cats"), qEl = $("#svc-q"), empty = $("#svc-empty"), countEl = $("#svc-shown");
+  const items = $$("#svc-grid [data-item]"), boxes = $$("#svc-grid [data-box]"), catsEl = $("#cats"), qEl = $("#svc-q"), empty = $("#svc-empty"), countEl = $("#svc-shown");
   const norm = t => t.replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[ًٌٍَُِّْـ]/g,"").toLowerCase();
-  cards.forEach(c => c._t = norm(c.textContent));
+  items.forEach(c => c._t = norm(c.textContent + " " + c.closest(".rc").querySelector(".rc-h b").textContent));
   let catSel = "all";
   const fromHash = () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && catsEl && catsEl.querySelector(`[data-id="${h}"]`)) catSel = h; };
   const apply = () => {
     const q = qEl ? norm(qEl.value.trim()) : "";
     let n = 0;
-    grid.classList.remove("anim"); void grid.offsetWidth; grid.classList.add("anim");
-    cards.forEach(c => {
-      const ok = (catSel === "all" || c.dataset.cat === catSel) && (!q || c._t.includes(q));
-      c.hidden = !ok;
-      if (ok) c.style.setProperty("--k", Math.min(n++, 16));
-    });
+    items.forEach(c => { const ok = (catSel === "all" || c.dataset.cat === catSel) && (!q || c._t.includes(q)); c.hidden = !ok; if (ok) n++; });
+    boxes.forEach(b => b.hidden = !b.querySelector("[data-item]:not([hidden])"));
     if (empty) empty.hidden = n > 0;
     if (countEl) countEl.textContent = n;
     if (catsEl) catsEl.querySelectorAll(".cat").forEach(x => x.setAttribute("aria-pressed", x.dataset.id === catSel ? "true" : "false"));
@@ -192,8 +245,10 @@ if (grid){
   });
   if (qEl) qEl.addEventListener("input", apply);
   addEventListener("hashchange", () => { fromHash(); apply(); });
-  fromHash(); if (catSel !== "all" || (qEl && qEl.value)) apply();
+  fromHash(); apply();
 }
+const popR = $(".pop-r");
+if (popR){ if ("IntersectionObserver" in window && !CALM){ const po = new IntersectionObserver(es => { if (es[0].isIntersecting){ popR.classList.add("in"); po.disconnect(); } }, {threshold:.25}); po.observe(popR); } else popR.classList.add("in"); }
 
 /* ================= RAIL ================= */
 $$(".rail-wrap").forEach(w => {
@@ -276,7 +331,7 @@ function startPage(){
 }
 (async () => {
   const firstVisit = !ROOT.classList.contains("seen");
-  const waitFor = Promise.race([Promise.all([document.fonts ? document.fonts.load('800 100px Almarai') : null, cv && LOGO.decode ? LOGO.decode().catch(() => {}) : null]), new Promise(r => setTimeout(r, firstVisit ? 1800 : 700))]);
+  const waitFor = Promise.race([Promise.all([document.fonts ? document.fonts.load('800 100px Almarai') : null, null]), new Promise(r => setTimeout(r, firstVisit ? 1800 : 700))]);
   if (!CALM && firstVisit && $("#pct")){
     const pct = $("#pct"); let v = 0;
     const pi = setInterval(() => { v = Math.min(100, v + 4 + Math.random()*9); pct.textContent = String(Math.floor(v)).padStart(3,"0"); if (v >= 100) clearInterval(pi); }, 60);
@@ -284,7 +339,6 @@ function startPage(){
   await waitFor;
   buildStage();
   if (CALM){ startPage(); drawStage(0); return; }
-  if (cv) parts.forEach(p => { const a = Math.random()*6.28, r = Math.max(W,H); p.x = W/2 + Math.cos(a)*r; p.y = H/2 + Math.sin(a)*r; });
   setTimeout(startPage, firstVisit ? 1500 : 60);
 })();
 
@@ -311,6 +365,9 @@ if (FINE && !CALM){
 /* ================= MAIN LOOP ================= */
 const bar = $("#top-bar"), prog = $("#progress"), mbar = $("#mbar");
 const heroEl = $(".hero, .phero"), g1 = $("#g1"), g2 = $("#g2");
+const journey = $("#how.journey"), jPaper = $("#j-paper"), jSteps = $$(".j-steps li"), jStamps = $$(".stp"), jFill = $("#j-fill"), jStatus = $("#j-status");
+let jStage = 0;
+const J_STATUS = ["استلمنا طلبك","استلمنا طلبك","مدقَّق","قيد التنفيذ","تم"];
 const stackCards = $$("#stack .card"), counterSec = $("#counter"), bigl = $(".phero .bigcode");
 let lastY = scrollY;
 function frame(t){
@@ -331,6 +388,18 @@ function frame(t){
       const gp = (innerHeight - gr.top) / (innerHeight + gr.height);
       g1.style.transform = `translateX(${(gp - .5) * 700}px)`;
       g2.style.transform = `translateX(${(.5 - gp) * 700}px)`;
+    }
+    if (journey){
+      const r = journey.getBoundingClientRect(), p = clamp(-r.top / (r.height - innerHeight || 1));
+      jFill.style.transform = `scaleX(${p})`;
+      const st = p <= 0.02 ? 0 : Math.min(4, 1 + Math.floor(p * 4.2));
+      if (st !== jStage){
+        if (st > jStage){ jPaper.classList.remove("thud"); void jPaper.offsetWidth; setTimeout(() => jPaper.classList.add("thud"), 240); }
+        jStage = st;
+        jStamps.forEach((s,k) => s.classList.toggle("hit", k < st));
+        jSteps.forEach((li,k) => { li.classList.toggle("on", k === Math.max(0, st-1)); li.classList.toggle("done", k < st-1); });
+        jPaper.dataset.s = st; jStatus.textContent = J_STATUS[st];
+      }
     }
     stackCards.forEach((c,k) => {
       const next = stackCards[k+1];
